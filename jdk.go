@@ -284,7 +284,7 @@ func inspectJDK(ctx context.Context, path string) (JDK, error) {
 		}
 	}
 	version := strings.TrimPrefix(jdk.Version, "1.")
-	major := strings.SplitN(version, ".", 2)[0]
+	major, _, _ := strings.Cut(version, ".")
 	major = strings.SplitN(major, "-", 2)[0]
 	jdk.Major, _ = strconv.Atoi(major)
 	if jdk.Major < 1 || jdk.Arch == "" {

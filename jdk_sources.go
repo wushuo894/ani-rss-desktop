@@ -358,9 +358,7 @@ func inspectJDKCandidates(ctx context.Context, paths []string) []JDK {
 	var wg sync.WaitGroup
 	var next atomic.Int64
 	for range min(jdkScanConcurrency, len(paths)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			// 扫描超时后停止分配新的候选路径。
 			for ctx.Err() == nil {
 				index := int(next.Add(1)) - 1
@@ -373,7 +371,7 @@ func inspectJDKCandidates(ctx context.Context, paths []string) []JDK {
 				}
 				results[index] = probe{jdk: jdk, ok: true}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	found := make([]JDK, 0, len(paths))
