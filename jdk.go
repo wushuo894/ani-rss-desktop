@@ -251,6 +251,9 @@ func resolveJava(path string) (string, error) {
 	return filepath.EvalSymlinks(path)
 }
 
+// jdkProbeWaitDelay 限制探测命令退出或超时后等待输出管道关闭的时间。
+const jdkProbeWaitDelay = 250 * time.Millisecond
+
 // inspectJDK 执行 Java 读取其实际版本和 CPU 架构。
 func inspectJDK(ctx context.Context, path string) (JDK, error) {
 	path, err := resolveJava(path)
@@ -260,6 +263,8 @@ func inspectJDK(ctx context.Context, path string) (JDK, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "-XshowSettings:properties", "-version")
+	// Java 包装器的子进程可能仍持有输出管道，限制 CombinedOutput 的额外等待。
+	cmd.WaitDelay = jdkProbeWaitDelay
 	configureJava(cmd)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -279,7 +284,7 @@ func inspectJDK(ctx context.Context, path string) (JDK, error) {
 		}
 	}
 	version := strings.TrimPrefix(jdk.Version, "1.")
-	major := strings.SplitN(version, ".", 2)[0]
+	major, _, _ := strings.Cut(version, ".")
 	major = strings.SplitN(major, "-", 2)[0]
 	jdk.Major, _ = strconv.Atoi(major)
 	if jdk.Major < 1 || jdk.Arch == "" {
