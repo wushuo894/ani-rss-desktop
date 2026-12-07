@@ -125,7 +125,10 @@ var newJDKScanEnv = func() jdkScanEnv {
 func systemJavaHome(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/libexec/java_home", "-F").Output()
+	cmd := exec.CommandContext(ctx, "/usr/libexec/java_home", "-F")
+	// 同样限制 java_home 的输出管道等待，避免阻塞启动时的扫描。
+	cmd.WaitDelay = jdkProbeWaitDelay
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
@@ -358,7 +361,8 @@ func inspectJDKCandidates(ctx context.Context, paths []string) []JDK {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
+			// 扫描超时后停止分配新的候选路径。
+			for ctx.Err() == nil {
 				index := int(next.Add(1)) - 1
 				if index >= len(paths) {
 					return
