@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onActivated, onDeactivated, ref} from 'vue'
+import {computed, onActivated, onDeactivated, ref, watch} from 'vue'
 import {useDesktopState} from '../desktopState'
 import {Desktop, type JDK, type JDKRelease} from '../mygo'
 
@@ -13,6 +13,23 @@ const availableJDKs = ref<JDKRelease[]>([])
 const loadingJDKs = ref(false)
 const jdkSourceError = ref('')
 const selectedForRemoval = ref<JDK>()
+
+// 将可用与不可用 JDK 分组，不可用分组默认折叠；若正在使用或已选用则自动展开。
+const usableJDKs = computed(() => jdks.value.filter(jdk => jdk.usable))
+const unusableJDKs = computed(() => jdks.value.filter(jdk => !jdk.usable))
+const jdkGroups = computed(() => [
+  {key: 'usable' as const, items: usableJDKs.value, collapsible: false},
+  ...(unusableJDKs.value.length ? [{key: 'unusable' as const, items: unusableJDKs.value, collapsible: true}] : []),
+])
+const hasActiveUnusableJDK = computed(() =>
+    unusableJDKs.value.some(jdk => jdk.id === configuredJDK.value || jdk.id === status.value?.runningJdk),
+)
+const showUnusable = ref(false)
+
+watch([hasActiveUnusableJDK, () => unusableJDKs.value.length], ([active, count]) => {
+  if (active) showUnusable.value = true
+  else if (count === 0) showUnusable.value = false
+}, {immediate: true})
 
 // 已安装的托管 JDK 版本集合，用于在下载列表中标注并阻止重复下载。
 const installedVersions = computed(() => new Set(
@@ -103,64 +120,86 @@ onDeactivated(() => {
       <div class="panel-heading">
         <div class="jdk-head-group">
           <h2>已添加的 JDK</h2>
-          <span class="jdk-count-pill mono">{{ jdks.length }} 个</span>
+          <span class="jdk-count-pill mono">
+            {{ unusableJDKs.length ? `${usableJDKs.length} 个可用` : `${jdks.length} 个` }}
+          </span>
         </div>
       </div>
 
-      <div v-if="jdks.length" class="jdk-list">
-        <div
-            v-for="jdk in jdks"
-            :key="jdk.id"
-            class="jdk-card"
-            :class="{
-              'is-running': status?.runningJdk === jdk.id,
-              'is-selected': configuredJDK === jdk.id,
-              'is-invalid': !jdk.usable
-            }">
-          <div class="jdk-badge" :class="{ 'is-invalid': !jdk.usable }">
-            {{ jdk.major || '?' }}
-          </div>
+      <template v-for="group in jdkGroups" :key="group.key">
+        <div v-if="!group.collapsible && !group.items.length" class="jdk-empty">
+          <span class="jdk-empty-icon"><v-icon icon="mdi-language-java" size="24"/></span>
+          <div class="jdk-empty-title">暂无可用的 JDK</div>
+          <div class="jdk-empty-desc">点击右上角扫描本机或手动添加，也可以在下方一键下载 Eclipse Temurin JDK 25</div>
+        </div>
 
-          <div class="jdk-info">
-            <div class="jdk-title-row">
-              <strong class="jdk-version">Java {{ jdk.version }}</strong>
-              <span class="jdk-meta-pill mono">{{ jdk.arch }}</span>
-              <span class="jdk-meta-pill">{{ jdk.managed ? 'Temurin 托管' : jdk.discovered ? '系统发现' : '手动添加' }}</span>
-              <span v-if="status?.runningJdk === jdk.id" class="jdk-status-pill is-running">使用中</span>
-              <span v-if="configuredJDK === jdk.id" class="jdk-status-pill is-selected">下次启动</span>
-              <span v-if="!jdk.usable" class="jdk-status-pill is-error">
-                {{ jdk.major < 25 ? '版本不兼容' : '路径不可用' }}
-              </span>
+        <div v-else :class="{ 'jdk-unusable-section': group.collapsible }">
+          <button
+              v-if="group.collapsible"
+              type="button"
+              class="jdk-unusable-toggle"
+              :class="{ 'is-open': showUnusable }"
+              :aria-expanded="showUnusable"
+              @click="showUnusable = !showUnusable">
+            <span>不可用的 JDK</span>
+            <span class="jdk-count-pill mono">{{ group.items.length }} 个</span>
+            <v-icon icon="mdi-chevron-down" size="18"/>
+          </button>
+
+          <v-expand-transition>
+            <div v-show="!group.collapsible || showUnusable">
+              <div class="jdk-list" :class="{ 'jdk-unusable-list': group.collapsible }">
+                <div
+                    v-for="jdk in group.items"
+                    :key="jdk.id"
+                    class="jdk-card"
+                    :class="{
+                      'is-running': status?.runningJdk === jdk.id,
+                      'is-selected': configuredJDK === jdk.id,
+                      'is-invalid': !jdk.usable
+                    }">
+                  <div class="jdk-badge" :class="{ 'is-invalid': !jdk.usable }">
+                    {{ jdk.major || '?' }}
+                  </div>
+
+                  <div class="jdk-info">
+                    <div class="jdk-title-row">
+                      <strong class="jdk-version">Java {{ jdk.version }}</strong>
+                      <span class="jdk-meta-pill mono">{{ jdk.arch }}</span>
+                      <span class="jdk-meta-pill">{{ jdk.managed ? 'Temurin 托管' : jdk.discovered ? '系统发现' : '手动添加' }}</span>
+                      <span v-if="status?.runningJdk === jdk.id" class="jdk-status-pill is-running">使用中</span>
+                      <span v-if="configuredJDK === jdk.id" class="jdk-status-pill is-selected">下次启动</span>
+                      <span v-if="!jdk.usable" class="jdk-status-pill is-error">
+                        {{ jdk.major < 25 ? '版本不兼容' : '路径不可用' }}
+                      </span>
+                    </div>
+                    <div class="jdk-path-line mono" :title="jdk.java">{{ jdk.java }}</div>
+                  </div>
+
+                  <div class="jdk-card-actions">
+                    <v-btn
+                        size="small"
+                        variant="tonal"
+                        color="primary"
+                        :disabled="working || !jdk.usable || configuredJDK === jdk.id"
+                        @click="act(async () => { await Desktop.selectJDK(jdk.id); await refreshJDKs() }, '已用于下次启动')">
+                      {{ configuredJDK === jdk.id ? '已选用' : '选用' }}
+                    </v-btn>
+                    <v-btn
+                        size="small"
+                        variant="text"
+                        color="error"
+                        :disabled="working || status?.runningJdk === jdk.id"
+                        @click="confirmRemove(jdk)">
+                      {{ jdk.managed ? '删除' : '移除' }}
+                    </v-btn>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="jdk-path-line mono" :title="jdk.java">{{ jdk.java }}</div>
-          </div>
-
-          <div class="jdk-card-actions">
-            <v-btn
-                size="small"
-                variant="tonal"
-                color="primary"
-                :disabled="working || !jdk.usable || configuredJDK === jdk.id"
-                @click="act(async () => { await Desktop.selectJDK(jdk.id); await refreshJDKs() }, '已用于下次启动')">
-              {{ configuredJDK === jdk.id ? '已选用' : '选用' }}
-            </v-btn>
-            <v-btn
-                size="small"
-                variant="text"
-                color="error"
-                :disabled="working || status?.runningJdk === jdk.id"
-                @click="confirmRemove(jdk)">
-              {{ jdk.managed ? '删除' : '移除' }}
-            </v-btn>
-          </div>
+          </v-expand-transition>
         </div>
-      </div>
-
-      <div v-else class="jdk-empty">
-        <span class="jdk-empty-icon"><v-icon icon="mdi-language-java" size="24"/></span>
-        <div class="jdk-empty-title">暂无可用的 JDK</div>
-        <div class="jdk-empty-desc">点击右上角扫描本机或手动添加，也可以在下方一键下载 Eclipse Temurin JDK 25</div>
-      </div>
+      </template>
     </section>
 
     <section class="panel">
@@ -554,6 +593,52 @@ onDeactivated(() => {
 .jdk-empty-desc {
   font-size: 12px;
   color: var(--muted);
+}
+
+.jdk-unusable-section {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.jdk-unusable-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.jdk-unusable-toggle:hover {
+  color: var(--ink);
+  background: var(--nav-hover);
+}
+
+.jdk-unusable-toggle:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.jdk-unusable-toggle .v-icon {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+
+.jdk-unusable-toggle.is-open .v-icon {
+  transform: rotate(180deg);
+}
+
+.jdk-unusable-list {
+  padding-top: 10px;
 }
 
 @media (max-width: 680px) {
