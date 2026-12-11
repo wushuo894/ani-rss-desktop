@@ -3,16 +3,26 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+var releaseCache struct {
+	mu      sync.Mutex
+	etag    string
+	release jarRelease
+	hasData bool
+}
 
 type jarRelease struct {
 	Version     string
@@ -32,8 +42,44 @@ type UpdateInfo struct {
 }
 
 // latestRelease 读取项目的正式发行版及其 JAR 校验信息。
-func latestRelease(ctx context.Context) (jarRelease, error) {
-	const url = "https://api.github.com/repos/wushuo894/ani-rss/releases/latest"
+// 使用 ETag 条件请求缓存，命中 304 Not Modified 时不计入 GitHub 匿名限流配额。
+func (d *Desktop) latestRelease(ctx context.Context) (jarRelease, error) {
+	const targetURL = "https://api.github.com/repos/wushuo894/ani-rss/releases/latest"
+	client, err := httpClientForProxy(d.downloadProxy())
+	if err != nil {
+		return jarRelease{}, err
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return jarRelease{}, err
+	}
+	req.Header.Set("User-Agent", "ani-rss-desktop")
+	req.Header.Set("Accept", "application/vnd.github+json")
+
+	releaseCache.mu.Lock()
+	cachedETag := releaseCache.etag
+	cachedRelease := releaseCache.release
+	hasCached := releaseCache.hasData
+	releaseCache.mu.Unlock()
+	if cachedETag != "" && hasCached {
+		req.Header.Set("If-None-Match", cachedETag)
+	}
+
+	res, err := client.Do(req)
+	if err != nil {
+		return jarRelease{}, fmt.Errorf("读取 ani-rss 发行版本失败：%w", err)
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode == http.StatusNotModified && hasCached {
+		return cachedRelease, nil
+	}
+	if res.StatusCode != http.StatusOK {
+		return jarRelease{}, fmt.Errorf("读取 ani-rss 发行版本失败：下载源返回 HTTP %d", res.StatusCode)
+	}
+
 	var release struct {
 		Tag         string `json:"tag_name"`
 		Body        string `json:"body"`
@@ -45,19 +91,27 @@ func latestRelease(ctx context.Context) (jarRelease, error) {
 			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
-	if err := remoteJSON(ctx, url, &release); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&release); err != nil {
 		return jarRelease{}, fmt.Errorf("读取 ani-rss 发行版本失败：%w", err)
 	}
 	for _, asset := range release.Assets {
 		if asset.Name == "ani-rss.jar" {
-			return jarRelease{
+			parsed := jarRelease{
 				Version:     strings.TrimPrefix(release.Tag, "v"),
 				URL:         asset.URL,
 				Digest:      asset.Digest,
 				Size:        asset.Size,
 				Notes:       strings.TrimSpace(release.Body),
 				PublishedAt: release.PublishedAt,
-			}, nil
+			}
+			if etag := strings.TrimSpace(res.Header.Get("ETag")); etag != "" {
+				releaseCache.mu.Lock()
+				releaseCache.etag = etag
+				releaseCache.release = parsed
+				releaseCache.hasData = true
+				releaseCache.mu.Unlock()
+			}
+			return parsed, nil
 		}
 	}
 	return jarRelease{}, errors.New("发行版中缺少 ani-rss.jar")
@@ -65,7 +119,7 @@ func latestRelease(ctx context.Context) (jarRelease, error) {
 
 // CheckUpdate 返回当前版本与 GitHub 最新正式版本，并同步界面徽标。
 func (d *Desktop) CheckUpdate() (UpdateInfo, error) {
-	release, err := latestRelease(d.ctx)
+	release, err := d.latestRelease(d.ctx)
 	if err != nil {
 		return UpdateInfo{}, err
 	}
@@ -86,18 +140,38 @@ const (
 	updateCheckInterval = 4 * time.Hour    // 之后每 4 小时检查一次。
 )
 
-// backgroundCheck 后台常驻：启动 30 秒后首查，随后循环 sleep 每 4 小时检查一次。
+// backgroundCheck 后台常驻：启动 30 秒后首查，之后每 4 小时检查一次，支持随上下文优雅退出。
 func (d *Desktop) backgroundCheck() {
-	time.Sleep(updateCheckDelay)
-	for {
-		release, err := latestRelease(d.ctx)
+	checkOnce := func() {
+		release, err := d.latestRelease(d.ctx)
 		if err != nil {
-			// 网络失败不更新徽标，下个周期再试。
-			log.Printf("后台检查 ani-rss 更新失败：%v", err)
-		} else {
-			d.setUpdate(newerVersion(release.Version, d.GetStatus().Version), release.Version)
+			// 应用退出或网络失败不更新徽标，下个周期再试。
+			if d.ctx.Err() == nil {
+				log.Printf("后台检查 ani-rss 更新失败：%v", err)
+			}
+			return
 		}
-		time.Sleep(updateCheckInterval)
+		d.setUpdate(newerVersion(release.Version, d.GetStatus().Version), release.Version)
+	}
+
+	delay := time.NewTimer(updateCheckDelay)
+	defer delay.Stop()
+	select {
+	case <-d.ctx.Done():
+		return
+	case <-delay.C:
+	}
+	checkOnce()
+
+	ticker := time.NewTicker(updateCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-ticker.C:
+			checkOnce()
+		}
 	}
 }
 
@@ -112,7 +186,7 @@ func (d *Desktop) setUpdate(available bool, latest string) {
 // Update 校验下载文件，再串行执行停机、替换和必要的回滚。
 func (d *Desktop) Update() error {
 	return d.action("更新 ani-rss", func() error {
-		release, err := latestRelease(d.ctx)
+		release, err := d.latestRelease(d.ctx)
 		if err != nil {
 			return err
 		}

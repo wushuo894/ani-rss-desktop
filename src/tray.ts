@@ -1,4 +1,3 @@
-import '@mdi/font/css/materialdesignicons.css'
 import './tray.css'
 import {createApp} from 'vue'
 import TrayApp from './TrayApp.vue'

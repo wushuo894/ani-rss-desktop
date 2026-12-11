@@ -116,7 +116,7 @@ func (d *Desktop) DeleteJDK(id string) error {
 // DownloadJDK 获取所选正式发行版并在验证完成后登记。
 func (d *Desktop) DownloadJDK(releaseName string) error {
 	return d.action("下载 JDK", func() (installErr error) {
-		releases, err := temurinReleases(d.ctx)
+		releases, err := d.temurinReleases(d.ctx)
 		if err != nil {
 			return err
 		}

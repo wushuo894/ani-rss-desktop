@@ -6,6 +6,7 @@ const desktopStateKey: InjectionKey<ReturnType<typeof provideDesktopState>> = Sy
 
 // 与后端 errDownloadCanceled 一致，用户主动取消时显示中性提示而不是错误。
 const canceledMessage = '已取消下载'
+export const openUpdateSignalKey = 'ani-rss-desktop.open-update'
 
 // 在应用层维护进程状态及操作提示，让各个页面共用同一份桌面状态。
 export function provideDesktopState() {
@@ -14,6 +15,8 @@ export function provideDesktopState() {
     const notification = ref({open: false, message: '', color: 'error'})
     // 启动设置页的未保存状态，侧边栏据此提示。
     const settingsDirty = ref(false)
+    // 托盘面板请求直接打开更新弹窗时的递增信号。
+    const updateTrigger = ref(0)
     const desktopVersion = ref('')
     const running = computed(() => status.value?.state === 'running')
     const active = computed(() => ['starting', 'stopping', 'running'].includes(status.value?.state ?? ''))
@@ -70,16 +73,52 @@ export function provideDesktopState() {
         await poll()
     }
 
-    onMounted(() => {
-        void poll()
+    function startPolling() {
+        if (timer !== undefined) return
         timer = setInterval(poll, 800)
+    }
+
+    function stopPolling() {
+        if (timer === undefined) return
+        clearInterval(timer)
+        timer = undefined
+    }
+
+    // 窗口退到托盘或不可见时暂停轮询，恢复可见时立即刷新状态。
+    function onVisibilityChange() {
+        if (document.hidden) {
+            stopPolling()
+        } else {
+            void poll()
+            startPolling()
+        }
+    }
+
+    // 监听托盘面板发出的跨窗口事件，直达主窗口更新弹窗。
+    function onStorage(event: StorageEvent) {
+        if (event.key === openUpdateSignalKey && event.newValue) {
+            updateTrigger.value++
+        }
+    }
+
+    onMounted(() => {
+        if (!document.hidden) {
+            void poll()
+            startPolling()
+        }
+        document.addEventListener('visibilitychange', onVisibilityChange)
+        window.addEventListener('storage', onStorage)
         // 版本号在运行期间不变，只读取一次。
         Desktop.getDesktopVersion().then(version => desktopVersion.value = version).catch(() => undefined)
     })
-    onUnmounted(() => clearInterval(timer))
+    onUnmounted(() => {
+        stopPolling()
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+        window.removeEventListener('storage', onStorage)
+    })
 
     const state = {
-        status, busy, notification, settingsDirty, desktopVersion, running, active, working, progress, transfer,
+        status, busy, notification, settingsDirty, updateTrigger, desktopVersion, running, active, working, progress, transfer,
         updateAvailable, latestVersion,
         notify, act, cancelDownload,
     }

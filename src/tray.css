@@ -248,12 +248,22 @@ button:not(:disabled):active { transform: scale(0.98); }
   background: var(--accent-hover);
 }
 
-.primary-action .mdi {
-  font-size: 16px;
+.tray-svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  flex: none;
+  display: inline-block;
+}
+
+.primary-action .tray-svg {
+  width: 16px;
+  height: 16px;
 }
 
 .primary-action .trailing-icon {
-  font-size: 14px;
+  width: 14px;
+  height: 14px;
   opacity: 0.85;
 }
 

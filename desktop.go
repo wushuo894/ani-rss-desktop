@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,9 +27,10 @@ type Settings struct {
 	MinHeap int      `json:"minHeap"`
 	MaxHeap int      `json:"maxHeap"`
 	JVMArgs []string `json:"jvmArgs"`
-	Swagger bool     `json:"swagger"`
-	MCP     bool     `json:"mcp"`
-	JDKID   string   `json:"jdkId"`
+	Swagger       bool     `json:"swagger"`
+	MCP           bool     `json:"mcp"`
+	JDKID         string   `json:"jdkId"`
+	DownloadProxy string   `json:"downloadProxy"`
 }
 
 type storage struct {
@@ -196,6 +198,7 @@ func (d *Desktop) SaveSettings(settings Settings, restart bool) error {
 	return d.action("保存设置", func() error {
 		settings.DataDir = strings.TrimSpace(settings.DataDir)
 		settings.Address = strings.TrimSpace(settings.Address)
+		settings.DownloadProxy = strings.TrimSpace(settings.DownloadProxy)
 		if err := settings.validate(); err != nil {
 			return err
 		}
@@ -228,6 +231,12 @@ func (s Settings) validate() error {
 	for _, arg := range s.JVMArgs {
 		if !strings.HasPrefix(arg, "-") || slices.Contains([]string{"-jar", "-m", "--module", "--", "-version", "--version", "-help", "--help"}, arg) {
 			return fmt.Errorf("无效的 JVM 参数：%s", arg)
+		}
+	}
+	if s.DownloadProxy != "" {
+		parsed, err := url.Parse(s.DownloadProxy)
+		if err != nil || parsed.Host == "" || !slices.Contains([]string{"http", "https", "socks5", "socks5h"}, strings.ToLower(parsed.Scheme)) {
+			return errors.New("下载代理格式无效，请使用 http://、https:// 或 socks5:// 地址")
 		}
 	}
 	return nil

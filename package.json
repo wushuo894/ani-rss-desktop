@@ -6,7 +6,7 @@
     "dev": "go tool mygo dev",
     "build": "go tool mygo build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "go test -v ./... && vue-tsc --noEmit",
     "desktop:dev": "go tool mygo dev",
     "desktop:build": "go tool mygo build",
     "desktop:package": "go tool mygo build -platform linux/amd64,windows/amd64,darwin/arm64",
@@ -14,7 +14,7 @@
     "build:web": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
-    "@mdi/font": "^7.4.47",
+    "@mdi/js": "^7.4.47",
     "mygo-runtime": "0.10.0",
     "vue": "^3.5.46",
     "vuetify": "^4.3.4"

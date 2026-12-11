@@ -81,7 +81,7 @@ function toggleFollow() {
 
 // 读取最近输出。内容未变化时不触发重绘；单次失败只提示一次并继续轮询。
 async function refreshLogs(manual = false) {
-  if (loading) return
+  if (loading || (!manual && document.hidden)) return
   loading = true
   if (manual) refreshing.value = true
   try {

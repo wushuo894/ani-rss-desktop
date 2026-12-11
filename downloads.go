@@ -9,18 +9,55 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
-var downloadClient = &http.Client{Timeout: 20 * time.Minute}
+var (
+	downloadClientMu   sync.Mutex
+	cachedProxyAddr    string
+	cachedProxyClient  *http.Client
+	defaultProxyClient = &http.Client{Timeout: 20 * time.Minute}
+)
+
+// httpClientForProxy 按配置的下载代理返回复用的 HTTP 客户端；留空时沿用系统环境代理。
+func httpClientForProxy(proxyAddr string) (*http.Client, error) {
+	proxyAddr = strings.TrimSpace(proxyAddr)
+	if proxyAddr == "" {
+		return defaultProxyClient, nil
+	}
+	downloadClientMu.Lock()
+	defer downloadClientMu.Unlock()
+	if cachedProxyClient != nil && cachedProxyAddr == proxyAddr {
+		return cachedProxyClient, nil
+	}
+	parsed, err := url.Parse(proxyAddr)
+	if err != nil || parsed.Host == "" {
+		return nil, errors.New("下载代理地址无效")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = http.ProxyURL(parsed)
+	cachedProxyAddr = proxyAddr
+	cachedProxyClient = &http.Client{
+		Timeout:   20 * time.Minute,
+		Transport: transport,
+	}
+	return cachedProxyClient, nil
+}
+
+// downloadProxy 返回当前配置中用于拉取 JAR 与 JDK 的下载代理地址。
+func (d *Desktop) downloadProxy() string {
+	return strings.TrimSpace(d.GetSettings().DownloadProxy)
+}
 
 // remoteJSON 读取发行源的元数据，对响应体设置大小限制。
-func remoteJSON(ctx context.Context, url string, out any) error {
+func (d *Desktop) remoteJSON(ctx context.Context, targetURL string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	res, err := remoteGet(ctx, url)
+	res, err := d.remoteGet(ctx, targetURL)
 	if err != nil {
 		return err
 	}
@@ -29,13 +66,17 @@ func remoteJSON(ctx context.Context, url string, out any) error {
 }
 
 // remoteGet 只接受成功的响应，避免将错误网页保存为安装文件。
-func remoteGet(ctx context.Context, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (d *Desktop) remoteGet(ctx context.Context, targetURL string) (*http.Response, error) {
+	client, err := httpClientForProxy(d.downloadProxy())
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "ani-rss-desktop")
-	res, err := downloadClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +158,7 @@ func (d *Desktop) download(url, path, digest string, size int64) error {
 		}
 		return err
 	}
-	res, err := remoteGet(ctx, url)
+	res, err := d.remoteGet(ctx, url)
 	if err != nil {
 		return canceled(err)
 	}

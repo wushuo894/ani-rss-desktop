@@ -1,17 +1,57 @@
-import '@mdi/font/css/materialdesignicons.css'
 import 'vuetify/styles'
 import './style.css'
 
 import {createApp} from 'vue'
 import {createVuetify} from 'vuetify'
-import * as components from 'vuetify/components'
-import * as directives from 'vuetify/directives'
+import {VAlert} from 'vuetify/components/VAlert'
+import {VApp} from 'vuetify/components/VApp'
+import {VBtn} from 'vuetify/components/VBtn'
+import {VCard, VCardActions, VCardText, VCardTitle} from 'vuetify/components/VCard'
+import {VDialog} from 'vuetify/components/VDialog'
+import {VForm} from 'vuetify/components/VForm'
+import {VSpacer} from 'vuetify/components/VGrid'
+import {VIcon} from 'vuetify/components/VIcon'
+import {VNumberInput} from 'vuetify/components/VNumberInput'
+import {VProgressLinear} from 'vuetify/components/VProgressLinear'
+import {VSelect} from 'vuetify/components/VSelect'
+import {VSwitch} from 'vuetify/components/VSwitch'
+import {VTextField} from 'vuetify/components/VTextField'
+import {VTextarea} from 'vuetify/components/VTextarea'
+import {Ripple} from 'vuetify/directives/ripple'
 import App from './App.vue'
+import {mdiAliases, mdiSvgSet} from './icons'
 
 // 与 ani-rss-ui 保持完全一致的 Element Plus 蓝主色与深浅画布体系。
 const vuetify = createVuetify({
-    components,
-    directives,
+    components: {
+        VAlert,
+        VApp,
+        VBtn,
+        VCard,
+        VCardActions,
+        VCardText,
+        VCardTitle,
+        VDialog,
+        VForm,
+        VIcon,
+        VNumberInput,
+        VProgressLinear,
+        VSelect,
+        VSpacer,
+        VSwitch,
+        VTextField,
+        VTextarea,
+    },
+    directives: {
+        Ripple,
+    },
+    icons: {
+        defaultSet: 'mdi',
+        aliases: mdiAliases,
+        sets: {
+            mdi: mdiSvgSet,
+        },
+    },
     theme: {
         defaultTheme: 'desktop',
         themes: {

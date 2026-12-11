@@ -31,8 +31,12 @@ const stateLabels: Record<string, string> = {
   stopped: '已停止', starting: '启动中', running: '运行中', stopping: '停止中', failed: '启动失败',
 }
 const page = ref<(typeof sections)[number]['id']>('overview')
-const {status, running, working, notification, settingsDirty, updateAvailable, progress, transfer, act, cancelDownload} = provideDesktopState()
+const {status, running, working, notification, settingsDirty, updateTrigger, updateAvailable, progress, transfer, act, cancelDownload} = provideDesktopState()
 const stateLabel = computed(() => stateLabels[status.value?.state ?? 'stopped'])
+
+watch(updateTrigger, () => {
+  page.value = 'overview'
+})
 
 const toastIcons: Record<string, string> = {
   success: 'mdi-check-circle',

@@ -74,7 +74,7 @@ func (d *Desktop) startWith(settings Settings, jdk JDK) error {
 	probe.Close()
 	os.Remove(probe.Name())
 	if _, err := os.Stat(d.jar()); errors.Is(err, os.ErrNotExist) {
-		release, err := latestRelease(d.ctx)
+		release, err := d.latestRelease(d.ctx)
 		if err != nil {
 			return err
 		}

@@ -8,7 +8,113 @@ const {status, busy, running, active, working, settingsDirty, desktopVersion, no
 const settings = ref<Settings>()
 const selectedJava = ref<JDK>()
 const extraArgs = ref('')
+type ProxyMode = 'system' | 'http' | 'socks5'
+const proxyMode = ref<ProxyMode>('system')
+const proxyScheme = ref<'http' | 'https' | 'socks5' | 'socks5h'>('http')
+const proxyHost = ref('127.0.0.1')
+const proxyPort = ref<number | null>(7890)
+const proxyAuth = ref('')
 const autoStart = ref(false)
+
+const proxyModeOptions: { id: ProxyMode; label: string; desc: string }[] = [
+  {id: 'system', label: '跟随系统', desc: '沿用环境变量'},
+  {id: 'http', label: 'HTTP 代理', desc: 'HTTP / HTTPS'},
+  {id: 'socks5', label: 'SOCKS5', desc: 'SOCKS5 / 5h'},
+]
+
+const proxySchemeItems = computed(() =>
+  proxyMode.value === 'socks5'
+    ? [{title: 'socks5://', value: 'socks5'}, {title: 'socks5h://', value: 'socks5h'}]
+    : [{title: 'http://', value: 'http'}, {title: 'https://', value: 'https'}],
+)
+
+const proxyPresets = computed(() =>
+  proxyMode.value === 'socks5'
+    ? [
+        {label: '7890', host: '127.0.0.1', port: 7890},
+        {label: '7897', host: '127.0.0.1', port: 7897},
+        {label: '1080', host: '127.0.0.1', port: 1080},
+        {label: '10808', host: '127.0.0.1', port: 10808},
+      ]
+    : [
+        {label: '7890', host: '127.0.0.1', port: 7890},
+        {label: '7897', host: '127.0.0.1', port: 7897},
+        {label: '10809', host: '127.0.0.1', port: 10809},
+        {label: '8080', host: '127.0.0.1', port: 8080},
+      ],
+)
+
+function switchProxyMode(mode: ProxyMode) {
+  proxyMode.value = mode
+  if (mode === 'http' && proxyScheme.value !== 'http' && proxyScheme.value !== 'https') {
+    proxyScheme.value = 'http'
+  } else if (mode === 'socks5' && proxyScheme.value !== 'socks5' && proxyScheme.value !== 'socks5h') {
+    proxyScheme.value = 'socks5'
+  }
+  if (mode !== 'system' && !proxyHost.value.trim()) {
+    proxyHost.value = '127.0.0.1'
+  }
+  if (mode !== 'system' && !proxyPort.value) {
+    proxyPort.value = mode === 'socks5' ? 1080 : 7890
+  }
+}
+
+function applyProxyPreset(host: string, port: number) {
+  proxyHost.value = host
+  proxyPort.value = port
+}
+
+// 将后端保存的代理 URL 拆解到表单状态，空字符串表示跟随系统。
+function parseProxyToForm(raw?: string) {
+  const value = (raw ?? '').trim()
+  proxyAuth.value = ''
+  if (!value) {
+    proxyMode.value = 'system'
+    proxyScheme.value = 'http'
+    proxyHost.value = '127.0.0.1'
+    proxyPort.value = 7890
+    return
+  }
+  try {
+    const parsed = new URL(value)
+    const scheme = parsed.protocol.replace(':', '').toLowerCase()
+    if (scheme === 'socks5' || scheme === 'socks5h') {
+      proxyMode.value = 'socks5'
+      proxyScheme.value = scheme
+    } else {
+      proxyMode.value = 'http'
+      proxyScheme.value = scheme === 'https' ? 'https' : 'http'
+    }
+    proxyHost.value = parsed.hostname.replace(/^\[|]$/g, '') || '127.0.0.1'
+    proxyPort.value = parsed.port ? Number(parsed.port) : (scheme === 'https' ? 443 : scheme.startsWith('socks5') ? 1080 : 80)
+    if (parsed.username) {
+      proxyAuth.value = parsed.password ? `${parsed.username}:${parsed.password}@` : `${parsed.username}@`
+    }
+  } catch {
+    proxyMode.value = 'http'
+    proxyScheme.value = 'http'
+    proxyHost.value = value
+    proxyPort.value = null
+  }
+}
+
+// 根据表单状态拼装标准代理 URL；跟随系统时返回空字符串。
+const composedProxy = computed(() => {
+  if (proxyMode.value === 'system') return ''
+  const host = proxyHost.value.trim()
+  if (!host) return ''
+  const formattedHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
+  const portPart = proxyPort.value ? `:${proxyPort.value}` : ''
+  return `${proxyScheme.value}://${proxyAuth.value}${formattedHost}${portPart}`
+})
+
+const proxyBadge = computed(() => {
+  if (proxyMode.value === 'system') return {label: '跟随系统', tone: 'muted'}
+  if (!proxyHost.value.trim() || !Number.isInteger(Number(proxyPort.value)) || Number(proxyPort.value) < 1 || Number(proxyPort.value) > 65535) {
+    return {label: '配置不完整', tone: 'error'}
+  }
+  return {label: proxyScheme.value.toUpperCase(), tone: 'active'}
+})
 const dialog = ref<'password' | 'command' | null>(null)
 const newPassword = ref('')
 const username = ref('')
@@ -30,6 +136,7 @@ const draft = computed(() => {
     minHeap: Number(current.minHeap),
     maxHeap: Number(current.maxHeap),
     jvmArgs: extraArgs.value.split('\n').map(line => line.trim()).filter(Boolean),
+    downloadProxy: composedProxy.value,
   }
 })
 const changed = computed(() => draft.value !== undefined && JSON.stringify(draft.value) !== savedSettings.value)
@@ -46,6 +153,20 @@ const invalidSettings = computed(() => {
   if (!Number.isInteger(current.minHeap) || !Number.isInteger(current.maxHeap) || current.minHeap < 1 || current.maxHeap < current.minHeap) {
     return '最大堆内存须大于或等于初始值，初始值至少为 1 MiB。'
   }
+  if (proxyMode.value !== 'system') {
+    const host = proxyHost.value.trim()
+    const port = Number(proxyPort.value)
+    if (!host) return '请填写下载代理的主机地址。'
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return '下载代理端口须在 1 到 65535 之间。'
+    try {
+      const parsed = new URL(current.downloadProxy)
+      if (!parsed.host || !['http:', 'https:', 'socks5:', 'socks5h:'].includes(parsed.protocol)) {
+        return '下载代理地址格式无效。'
+      }
+    } catch {
+      return '下载代理地址格式无效。'
+    }
+  }
   return ''
 })
 const saveHint = computed(() => {
@@ -56,9 +177,20 @@ const saveHint = computed(() => {
 
 // 启动设置只在初始化或保存后读取，避免覆盖用户正在填写的表单。
 async function loadSettings() {
-  settings.value = await Desktop.getSettings()
+  const loaded = await Desktop.getSettings()
+  settings.value = {...loaded, downloadProxy: loaded.downloadProxy ?? ''}
   extraArgs.value = settings.value.jvmArgs?.join('\n') ?? ''
+  parseProxyToForm(settings.value.downloadProxy)
   savedSettings.value = JSON.stringify(draft.value)
+}
+
+// 放弃当前未保存的表单更改，恢复为最近一次已保存配置。
+function discardChanges() {
+  if (!savedSettings.value) return
+  const parsed = JSON.parse(savedSettings.value) as Settings
+  settings.value = {...parsed}
+  extraArgs.value = parsed.jvmArgs?.join('\n') ?? ''
+  parseProxyToForm(parsed.downloadProxy)
 }
 
 // 展示当前或下次启动的命令。命令始终使用后端的实际启动参数。
@@ -282,6 +414,94 @@ onDeactivated(() => {
                    @click="act(Desktop.checkDesktopUpdate)">检查更新</v-btn>
           </div>
         </section>
+
+        <section class="panel settings-card settings-wide proxy-section">
+          <div class="proxy-head">
+            <div>
+              <h2>
+                <v-icon icon="mdi-earth" size="20"/>
+                网络与下载代理
+              </h2>
+              <p class="proxy-subtitle">仅用于桌面端拉取 ani-rss 发行版与 Temurin JDK，不影响 ani-rss 服务自身的代理配置。</p>
+            </div>
+            <span class="proxy-badge mono" :class="`is-${proxyBadge.tone}`">
+              <span class="proxy-badge-dot"/>
+              {{ proxyBadge.label }}
+            </span>
+          </div>
+
+          <div class="proxy-mode-group" role="radiogroup" aria-label="下载代理模式">
+            <button
+                v-for="item in proxyModeOptions"
+                :key="item.id"
+                type="button"
+                role="radio"
+                class="proxy-mode-btn"
+                :class="{ 'is-active': proxyMode === item.id }"
+                :aria-checked="proxyMode === item.id"
+                :disabled="working"
+                @click="switchProxyMode(item.id)">
+              <span class="proxy-mode-label">{{ item.label }}</span>
+              <span class="proxy-mode-desc">{{ item.desc }}</span>
+            </button>
+          </div>
+
+          <div v-if="proxyMode === 'system'" class="proxy-system-banner">
+            <v-icon icon="mdi-information-outline" size="18"/>
+            <span>当前未指定独立代理，桌面端将自动跟随系统环境变量（<code class="mono">HTTP_PROXY</code> / <code class="mono">HTTPS_PROXY</code> / <code class="mono">ALL_PROXY</code>）。</span>
+          </div>
+
+          <div v-else class="proxy-config-body">
+            <div class="proxy-fields">
+              <v-select
+                  v-model="proxyScheme"
+                  :items="proxySchemeItems"
+                  label="协议"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details
+                  :disabled="working"/>
+              <v-text-field
+                  v-model="proxyHost"
+                  label="代理主机"
+                  placeholder="127.0.0.1"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details
+                  :disabled="working"/>
+              <v-number-input
+                  v-model="proxyPort"
+                  label="端口"
+                  :min="1"
+                  :max="65535"
+                  :precision="0"
+                  control-variant="stacked"
+                  variant="outlined"
+                  density="comfortable"
+                  hide-details
+                  :disabled="working"/>
+            </div>
+
+            <div class="proxy-footer-bar">
+              <div class="proxy-presets">
+                <span class="proxy-presets-label">常用端口</span>
+                <button
+                    v-for="preset in proxyPresets"
+                    :key="preset.label"
+                    type="button"
+                    class="proxy-preset-chip mono"
+                    :class="{ 'is-selected': proxyHost.trim() === preset.host && proxyPort === preset.port }"
+                    :disabled="working"
+                    @click="applyProxyPreset(preset.host, preset.port)">
+                  :{{ preset.label }}
+                </button>
+              </div>
+              <div v-if="composedProxy" class="proxy-preview mono" :title="composedProxy">
+                {{ composedProxy }}
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <footer class="panel settings-footer" :class="{ 'is-dirty': changed && !invalidSettings, 'is-invalid': !!invalidSettings }">
@@ -293,6 +513,9 @@ onDeactivated(() => {
           <span class="save-hint">{{ saveHint }}</span>
         </div>
         <div class="heading-actions">
+          <v-btn v-if="changed" variant="text" prepend-icon="mdi-restore" :disabled="working"
+                 @click="discardChanges">放弃更改
+          </v-btn>
           <v-btn :color="running ? undefined : 'primary'" :variant="running ? 'tonal' : 'flat'"
                  prepend-icon="mdi-content-save-outline" :disabled="!canSave"
                  @click="saveSettings(false)">保存设置
@@ -425,6 +648,225 @@ onDeactivated(() => {
 .preference-row + .preference-row {
   border-top: 1px solid var(--line);
   margin-top: 4px;
+}
+
+.proxy-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.proxy-head h2 {
+  margin-bottom: 4px;
+}
+
+.proxy-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.proxy-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 640;
+  color: var(--muted);
+  background: var(--settings-highlight);
+  border: 1px solid var(--line);
+}
+
+.proxy-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.proxy-badge.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.proxy-badge.is-error {
+  color: rgb(var(--v-theme-error));
+  background: rgba(245, 108, 108, 0.14);
+  border-color: rgba(245, 108, 108, 0.3);
+}
+
+.proxy-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--settings-highlight);
+  border: 1px solid var(--line);
+}
+
+.proxy-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.proxy-mode-btn:hover:not(:disabled):not(.is-active) {
+  background: var(--nav-hover);
+}
+
+.proxy-mode-btn.is-active {
+  background: var(--paper-solid);
+  border-color: var(--accent-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.proxy-mode-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.proxy-mode-label {
+  font-size: 13px;
+  font-weight: 640;
+  color: var(--ink);
+}
+
+.proxy-mode-btn.is-active .proxy-mode-label {
+  color: var(--accent);
+}
+
+.proxy-mode-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.proxy-system-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  background: var(--settings-highlight);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.proxy-system-banner .v-icon {
+  color: var(--accent);
+  flex: none;
+}
+
+.proxy-system-banner code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--ink);
+  background: var(--paper-solid);
+  border: 1px solid var(--line);
+}
+
+.proxy-config-body {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.proxy-fields {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) 150px;
+  gap: 12px;
+  align-items: start;
+}
+
+.proxy-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--settings-highlight);
+  border: 1px solid var(--line);
+}
+
+.proxy-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.proxy-presets-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.proxy-preset-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper-solid);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.proxy-preset-chip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.proxy-preset-chip.is-selected {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.proxy-preview {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  opacity: 0.85;
+}
+
+@container (max-width: 580px) {
+  .proxy-mode-group {
+    grid-template-columns: 1fr;
+  }
+
+  .proxy-fields {
+    grid-template-columns: 1fr;
+  }
 }
 
 .preference-row > :first-child {

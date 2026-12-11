@@ -4,11 +4,12 @@ import {useDesktopState} from '../desktopState'
 import {Desktop, type Overview, type UpdateInfo} from '../mygo'
 
 const emit = defineEmits<{ showJdks: [] }>()
-const {status, busy, running, active, working, notify, act, updateAvailable, latestVersion} = useDesktopState()
+const {status, busy, running, active, working, notify, act, updateTrigger, updateAvailable, latestVersion} = useDesktopState()
 const overview = ref<Overview>()
 const overviewError = ref('')
 const updateInfo = ref<UpdateInfo>()
 const showUpdate = ref(false)
+let handledUpdateTrigger = updateTrigger.value
 let timer: ReturnType<typeof setInterval> | undefined
 let visible = false
 let readingOverview = false
@@ -43,7 +44,7 @@ function taskTone(state: string): string {
 
 // 读取后台指标，并丢弃实例在请求期间停止时返回的旧数据。
 async function refreshOverview() {
-  if (!running.value || !visible || readingOverview) return
+  if (!running.value || !visible || document.hidden || readingOverview) return
   readingOverview = true
   const url = status.value?.url
   try {
@@ -163,6 +164,15 @@ function startService() {
   })
 }
 
+function consumeUpdateTrigger() {
+  if (updateTrigger.value === handledUpdateTrigger) return
+  handledUpdateTrigger = updateTrigger.value
+  if (!working.value) void checkUpdate()
+}
+
+watch(updateTrigger, () => {
+  if (visible) consumeUpdateTrigger()
+})
 watch(running, (ready) => {
   if (ready) {
     void refreshOverview()
@@ -175,6 +185,7 @@ onActivated(() => {
   visible = true
   void refreshOverview()
   timer = setInterval(refreshOverview, 7000)
+  consumeUpdateTrigger()
 })
 onDeactivated(() => {
   visible = false

@@ -53,6 +53,7 @@ export interface Settings {
   swagger: boolean;
   mcp: boolean;
   jdkId: string;
+  downloadProxy: string;
 }
 
 export interface Status {

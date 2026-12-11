@@ -27,10 +27,10 @@ type JDKRelease struct {
 }
 
 // GetJDKVersions 从 Adoptium 获取可下载的版本，界面直接使用这些选项。
-func (d *Desktop) GetJDKVersions() ([]JDKRelease, error) { return temurinReleases(d.ctx) }
+func (d *Desktop) GetJDKVersions() ([]JDKRelease, error) { return d.temurinReleases(d.ctx) }
 
 // temurinReleases 只列出符合最低 Java 版本要求且包含对应压缩包的正式发行版。
-func temurinReleases(ctx context.Context) ([]JDKRelease, error) {
+func (d *Desktop) temurinReleases(ctx context.Context) ([]JDKRelease, error) {
 	system := runtime.GOOS
 	if system == "darwin" {
 		system = "mac"
@@ -50,7 +50,7 @@ func temurinReleases(ctx context.Context) ([]JDKRelease, error) {
 			Package temurinPackage `json:"package"`
 		} `json:"binaries"`
 	}
-	if err := remoteJSON(ctx, url, &entries); err != nil {
+	if err := d.remoteJSON(ctx, url, &entries); err != nil {
 		return nil, fmt.Errorf("读取 Temurin 版本失败：%w", err)
 	}
 	releases := make([]JDKRelease, 0, len(entries))

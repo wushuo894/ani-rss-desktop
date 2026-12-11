@@ -73,7 +73,7 @@ func main() {
 		opts := mygo.WindowOptions{
 			Title: "ani-rss-desktop", URL: "/", Width: 1080, Height: 760,
 			MinWidth: 680, MinHeight: 520, Hidden: atLogin,
-			BackgroundColor: "light-dark(#faf7f2, #191411)",
+			BackgroundColor: "light-dark(#f4f6fa, #0b0e14)",
 		}
 		if runtime.GOOS == "darwin" {
 			// macOS 页面延伸到标题栏下方，并保留系统原生窗口按钮。

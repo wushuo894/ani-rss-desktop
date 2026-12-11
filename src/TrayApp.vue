@@ -1,14 +1,29 @@
 <script setup lang="ts">
 import {computed} from 'vue'
+import {
+  mdiArrowTopRight,
+  mdiChevronRight,
+  mdiMonitor,
+  mdiPackageUp,
+  mdiPlay,
+  mdiPower,
+  mdiRestart,
+  mdiStop,
+  mdiUpdate,
+  mdiViewDashboardOutline,
+  mdiWeatherNight,
+  mdiWeatherSunny,
+  mdiWeb,
+} from '@mdi/js'
 import {useAppearance} from './appearance'
 import {Desktop} from './mygo'
-import {provideDesktopState} from './desktopState'
+import {openUpdateSignalKey, provideDesktopState} from './desktopState'
 import brand from './brand.png'
 
 const appearanceModes = {
-  system: {label: '跟随系统', icon: 'mdi-monitor', next: 'light'},
-  light: {label: '浅色', icon: 'mdi-weather-sunny', next: 'dark'},
-  dark: {label: '深色', icon: 'mdi-weather-night', next: 'system'},
+  system: {label: '跟随系统', icon: mdiMonitor, next: 'light'},
+  light: {label: '浅色', icon: mdiWeatherSunny, next: 'dark'},
+  dark: {label: '深色', icon: mdiWeatherNight, next: 'system'},
 } as const
 
 const {appearance, setAppearance} = useAppearance()
@@ -23,6 +38,18 @@ const canStart = computed(() => !working.value && ['stopped', 'failed'].includes
 const canRestart = computed(() => !working.value && status.value?.state === 'running')
 const canStop = computed(() => !working.value && ['starting', 'running'].includes(status.value?.state ?? ''))
 const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url))
+
+// 写入跨窗口信号并呼出主窗口，直达 ani-rss 更新确认弹窗。
+function openMainUpdate() {
+  return act(async () => {
+    try {
+      localStorage.setItem(openUpdateSignalKey, String(Date.now()))
+    } catch {
+      // 存储受限时降级为仅打开主窗口。
+    }
+    await Desktop.showMainWindow()
+  })
+}
 </script>
 
 <template>
@@ -39,7 +66,7 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
             :title="`主题 · ${appearanceOption.label}`"
             :aria-label="`切换主题，当前为${appearanceOption.label}`"
             @click="setAppearance(appearanceOption.next)">
-          <i class="mdi" :class="appearanceOption.icon" aria-hidden="true"/>
+          <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="appearanceOption.icon"/></svg>
         </button>
       </div>
     </header>
@@ -61,16 +88,16 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
             class="primary-action is-web"
             :disabled="!canOpenWeb"
             @click="act(() => Desktop.openWeb('ui'))">
-          <i class="mdi mdi-web" aria-hidden="true"/>
+          <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiWeb"/></svg>
           <span>打开 Web UI</span>
-          <i class="mdi mdi-arrow-top-right trailing-icon" aria-hidden="true"/>
+          <svg class="tray-svg trailing-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiArrowTopRight"/></svg>
         </button>
         <button
             v-else
             class="primary-action is-start"
             :disabled="!canStart"
             @click="act(Desktop.start)">
-          <i class="mdi mdi-play" aria-hidden="true"/>
+          <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiPlay"/></svg>
           <span>{{ status?.state === 'starting' ? '正在启动…' : status?.state === 'stopping' ? '正在停止…' : '启动服务' }}</span>
         </button>
 
@@ -80,7 +107,7 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
             aria-label="重启服务"
             :disabled="!canRestart"
             @click="act(Desktop.restart)">
-          <i class="mdi mdi-restart" aria-hidden="true"/>
+          <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiRestart"/></svg>
         </button>
         <button
             class="secondary-action is-stop"
@@ -88,7 +115,7 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
             aria-label="停止服务"
             :disabled="!canStop"
             @click="act(Desktop.stop)">
-          <i class="mdi mdi-stop" aria-hidden="true"/>
+          <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiStop"/></svg>
         </button>
       </div>
     </section>
@@ -117,17 +144,17 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
 
     <nav class="menu-list" aria-label="桌面端操作">
       <button class="menu-row" @click="act(Desktop.showMainWindow)">
-        <i class="mdi mdi-view-dashboard-outline row-icon" aria-hidden="true"/>
+        <svg class="tray-svg row-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiViewDashboardOutline"/></svg>
         <span class="row-label">主窗口</span>
-        <i class="mdi mdi-chevron-right row-chevron" aria-hidden="true"/>
+        <svg class="tray-svg row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiChevronRight"/></svg>
       </button>
-      <button v-if="updateAvailable" class="menu-row is-update" @click="act(Desktop.showMainWindow)">
-        <i class="mdi mdi-package-up row-icon" aria-hidden="true"/>
+      <button v-if="updateAvailable" class="menu-row is-update" @click="openMainUpdate">
+        <svg class="tray-svg row-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiPackageUp"/></svg>
         <span class="row-label">更新至 v{{ latestVersion }}</span>
         <span class="update-pill">新版本</span>
       </button>
       <button class="menu-row" :disabled="working" @click="act(Desktop.checkDesktopUpdate)">
-        <i class="mdi mdi-update row-icon" aria-hidden="true"/>
+        <svg class="tray-svg row-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiUpdate"/></svg>
         <span class="row-label">检查更新</span>
         <span v-if="desktopVersion" class="row-hint">v{{ desktopVersion }}</span>
       </button>
@@ -138,7 +165,7 @@ const canOpenWeb = computed(() => canRestart.value && Boolean(status.value?.url)
     <footer class="tray-footer">
       <span class="footer-status">{{ busy ? '正在处理…' : 'ani-rss-desktop' }}</span>
       <button class="quit-row" @click="act(Desktop.quitDesktop)">
-        <i class="mdi mdi-power" aria-hidden="true"/>
+        <svg class="tray-svg" viewBox="0 0 24 24" aria-hidden="true"><path :d="mdiPower"/></svg>
         <span>退出</span>
       </button>
     </footer>
