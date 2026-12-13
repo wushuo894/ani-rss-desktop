@@ -125,9 +125,12 @@ func (d *Desktop) stop() error {
 	return nil
 }
 
-// shutdown 先取消网络下载，再等待管理操作释放进程。
+// shutdown 先取消网络下载，再等待管理操作释放进程，并关闭本地通知桥接。
 func (d *Desktop) shutdown() {
 	d.shutdownForUpdate(false)
+	if d.notify != nil {
+		d.notify.close()
+	}
 }
 
 // supervise 按退出码决定重启，并避免启动阶段异常形成无限重启。
@@ -196,6 +199,9 @@ func (d *Desktop) runJava(ctx context.Context, run *javaRun, settings Settings, 
 
 	cmd := exec.Command(jdk.Java, d.javaArgs(settings)...)
 	cmd.Dir = d.root
+	if extraEnv := d.notifyEnv(); len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
 	cmd.Stdout, cmd.Stderr = serviceLog{d}, serviceLog{d}
 	configureJava(cmd)
 	d.appendLog([]byte(fmt.Sprintf("\n%s 启动 ani-rss，Java %s，地址 %s\n", time.Now().Format(time.DateTime), jdk.Version, bind)))

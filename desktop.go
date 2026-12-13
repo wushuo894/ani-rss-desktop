@@ -68,6 +68,7 @@ type Desktop struct {
 	status     Status
 	proc       *javaRun
 	mainWindow *mygo.Window // 仅供快捷面板回到主窗口，读写由 mu 保护。
+	notify     *notifyBridge
 	logText    []byte
 	// cancelDownload 取消进行中的下载，由 mu 保护；没有下载时为 nil。
 	cancelDownload context.CancelFunc
@@ -116,6 +117,10 @@ func newDesktop() (*Desktop, error) {
 	d.status.Version, _ = jarVersion(d.jar())
 	// 自动发现失败时保留已有配置，仍可在 JDK 管理中手动添加。
 	_ = d.discoverJDKs()
+	// 启动本地回环系统通知桥接服务，供 ani-rss 桌面通知插件调用。
+	if bridge, bridgeErr := startNotifyBridge(d); bridgeErr == nil {
+		d.notify = bridge
+	}
 	return d, nil
 }
 
