@@ -45,9 +45,8 @@
 - **停止与重启**。将 `run.sh` 的循环逻辑移植到 Go。允许重启时，子进程退出码为 `0` 则重新拉起，以兼容 Web UI
   的重启约定。主动停止时先取消重启，再结束桌面端持有的进程并等待退出。桌面端主动重启按停止、启动顺序执行。异常退出时显示原因及日志。 [现有启动脚本](../ani-rss-macos/ani-rss.app/Contents/MacOS/run.sh#L39) · [现有重启接口](../ani-rss-application/src/main/java/ani/rss/controller/AboutController.java#L36)
 - **首次安装与更新**。首次启动缺少 JAR 时从项目 GitHub Releases 下载。更新先将新 JAR 下载到临时文件并校验，再停止旧进程、备份并替换
-  JAR。原先在运行的服务更新后重新启动，启动失败时回滚并尝试恢复旧版本。原先已停止的服务更新后继续保持停止。桌面托管模式下统一协调桌面端、Web
-  UI 及定时更新，防止并发替换同一个
-  JAR。 [现有下载脚本](../docker/run.sh#L10) · [现有更新逻辑](../ani-rss-application/src/main/java/ani/rss/service/UpdateService.java#L54)
+  JAR。原先在运行的服务更新后重新启动，就绪后删除备份，启动失败时回滚并尝试恢复旧版本。原先已停止的服务继续保持停止，成功替换 JAR 后删除备份。
+  用户可从桌面端或 Web UI 手动发起更新。 [现有下载脚本](../docker/run.sh#L10) · [现有更新逻辑](../ani-rss-application/src/main/java/ani/rss/service/UpdateService.java#L54)
 
 ## 托盘、日志与开机自启
 

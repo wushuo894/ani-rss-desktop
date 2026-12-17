@@ -1,2 +1,2 @@
-- 新增本地回环系统通知桥接服务，启动 `ani-rss` 子进程时自动注入通知回调地址与一次性随机令牌（`ANI_RSS_DESKTOP_NOTIFY_URL` / `ANI_RSS_DESKTOP_NOTIFY_TOKEN`）。
-- 配合官方通知插件 `ani-rss-plugin-desktop`，可零配置弹出 macOS / Windows / Linux 原生系统通知，支持番剧封面图附件、静音通知、通知分组以及点击通知唤起桌面端窗口或打开链接。
+- Windows 端停止和重启服务时优先使用新版 ANI-RSS 的停止接口，兼容仍使用旧接口的版本。
+- 服务已停止时，JAR 更新成功后立即清理旧版备份。运行中的服务会在新版就绪后清理。

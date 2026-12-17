@@ -21,6 +21,7 @@ var apiClient = &http.Client{
 }
 
 var errAPIKeyRejected = errors.New("ani-rss 拒绝访问，请检查当前数据目录的 API Key")
+var errAPIEndpointNotFound = errors.New("ani-rss 接口不存在")
 
 type Overview struct {
 	Subscriptions     int        `json:"subscriptions"`
@@ -54,6 +55,9 @@ func apiRequest(ctx context.Context, base, endpoint, apiKey string, output any) 
 	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		return errAPIKeyRejected
 	}
+	if res.StatusCode == http.StatusNotFound {
+		return errAPIEndpointNotFound
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("ani-rss 返回 HTTP %d", res.StatusCode)
 	}
@@ -67,6 +71,10 @@ func apiRequest(ctx context.Context, base, endpoint, apiKey string, output any) 
 	}
 	if result.Code == http.StatusForbidden || result.Code == http.StatusUnauthorized {
 		return errAPIKeyRejected
+	}
+	// 部分版本用 HTTP 200 携带业务码 404，调用方也需要识别这种响应。
+	if result.Code == http.StatusNotFound {
+		return errAPIEndpointNotFound
 	}
 	if result.Code != http.StatusOK {
 		return fmt.Errorf("ani-rss：%s", result.Message)

@@ -214,6 +214,8 @@ func (d *Desktop) Update() error {
 		// 装上的就是最新版，清掉徽标并落盘，避免重启后误报。
 		d.setUpdate(false, version)
 		if !wasActive {
+			// 服务原本已停止，校验和替换完成后即可清理旧 JAR。
+			d.removeJarBackup()
 			return nil
 		}
 		if err := d.startReady(); err != nil {
@@ -268,7 +270,7 @@ func (d *Desktop) replaceJar(staged string) (string, error) {
 	return backup, nil
 }
 
-// removeJarBackup 在新版成功就绪后删除回滚备份，避免长期占用磁盘。
+// removeJarBackup 在停止状态下替换成功或新版服务就绪后清理旧 JAR。
 func (d *Desktop) removeJarBackup() {
 	if err := os.Remove(d.jar() + ".bak"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		d.appendLog([]byte(fmt.Sprintf("\n清理旧版 JAR 备份失败：%v\n", err)))

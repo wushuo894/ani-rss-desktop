@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"syscall"
 )
@@ -17,5 +18,11 @@ func requestStop(ctx context.Context, _ *exec.Cmd, settings Settings) error {
 	if err != nil {
 		return err
 	}
-	return apiRequest(ctx, settings.serviceURL(), "stop?status=1", apiKey, nil)
+	base := settings.serviceURL()
+	err = apiRequest(ctx, base, "service/stop", apiKey, nil)
+	// 只有新接口不存在时才回退，避免在鉴权或网络异常时重复发送停止请求。
+	if errors.Is(err, errAPIEndpointNotFound) {
+		return apiRequest(ctx, base, "stop?status=1", apiKey, nil)
+	}
+	return err
 }
