@@ -20,6 +20,9 @@ import {VTextarea} from 'vuetify/components/VTextarea'
 import {Ripple} from 'vuetify/directives/ripple'
 import App from './App.vue'
 import {mdiAliases, mdiSvgSet} from './icons'
+import {installWebViewGuards} from './webviewGuard'
+
+installWebViewGuards()
 
 // 与 ani-rss-ui 保持完全一致的 Element Plus 蓝主色与深浅画布体系。
 const vuetify = createVuetify({

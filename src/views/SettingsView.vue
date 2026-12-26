@@ -496,7 +496,7 @@ onDeactivated(() => {
                   :{{ preset.label }}
                 </button>
               </div>
-              <div v-if="composedProxy" class="proxy-preview mono" :title="composedProxy">
+              <div v-if="composedProxy" class="proxy-preview mono selectable-text" :title="composedProxy">
                 {{ composedProxy }}
               </div>
             </div>
@@ -560,7 +560,7 @@ onDeactivated(() => {
                  @click="showLaunchCommand(true)">当前进程
           </v-btn>
         </div>
-        <pre v-if="command" class="command-output mono">{{ command }}</pre>
+        <pre v-if="command" class="command-output mono selectable-text">{{ command }}</pre>
         <p v-else>{{ commandError || '正在读取启动命令…' }}</p>
         <p v-if="!currentCommand" class="form-note">使用已保存的启动设置。</p>
       </v-card-text>

@@ -56,10 +56,25 @@
 html, body, #app {
     height: 100%;
     overflow: hidden !important;
+    overscroll-behavior: none;
     background: transparent;
     scrollbar-width: none;
+    user-select: none;
+    -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+}
+
+/* 仅对输入控件与显式标记区域放行文本选择。 */
+input, textarea, [contenteditable="true"], .selectable-text {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+/* 禁止图片拖拽产生浏览器幽灵残影。 */
+img {
+    -webkit-user-drag: none;
+    user-drag: none;
 }
 
 html::-webkit-scrollbar,
@@ -135,6 +150,7 @@ body::-webkit-scrollbar {
 .sidebar,
 .main,
 .log-panel {
+    overscroll-behavior: contain;
     scrollbar-width: none;
     -ms-overflow-style: none;
 }

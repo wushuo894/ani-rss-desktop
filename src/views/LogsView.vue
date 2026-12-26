@@ -167,7 +167,7 @@ onDeactivated(() => {
         </v-btn>
       </div>
       <!-- 按行独立渲染，避免 macOS WKWebView 中 <pre> 单文本节点追加内容时局部漏绘。 -->
-      <div ref="logPanel" class="log-panel" :class="{ wrap }" role="log" @scroll.passive="onScroll">
+      <div ref="logPanel" class="log-panel selectable-text" :class="{ wrap }" role="log" @scroll.passive="onScroll">
         <div v-if="parsedLines.length" class="log-lines">
           <div
               v-for="(item, index) in parsedLines"

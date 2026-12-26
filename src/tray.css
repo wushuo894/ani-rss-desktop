@@ -45,11 +45,22 @@
 }
 
 * { box-sizing: border-box; }
-html, body {
+html, body, #app {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   scrollbar-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input, textarea, [contenteditable="true"], .selectable-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+img {
+  -webkit-user-drag: none;
+  user-drag: none;
 }
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {

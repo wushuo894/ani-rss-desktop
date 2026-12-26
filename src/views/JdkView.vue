@@ -173,7 +173,7 @@ onDeactivated(() => {
                         {{ jdk.major < 25 ? '版本不兼容' : '路径不可用' }}
                       </span>
                     </div>
-                    <div class="jdk-path-line mono" :title="jdk.java">{{ jdk.java }}</div>
+                    <div class="jdk-path-line mono selectable-text" :title="jdk.java">{{ jdk.java }}</div>
                   </div>
 
                   <div class="jdk-card-actions">

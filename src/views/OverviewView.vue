@@ -385,7 +385,7 @@ onDeactivated(() => {
       </div>
 
       <div class="update-dialog-body">
-        <div v-if="formattedUpdateNotes" class="update-notes" v-html="formattedUpdateNotes"/>
+        <div v-if="formattedUpdateNotes" class="update-notes selectable-text" v-html="formattedUpdateNotes"/>
         <div v-else class="update-notes-empty">暂无更新说明</div>
         <div v-if="running" class="update-restart-tip">
           <v-icon icon="mdi-information-outline" size="14"/>
